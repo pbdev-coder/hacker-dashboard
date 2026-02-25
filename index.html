@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Ultimate Hacker Dashboard – Fixed</title>
+    <style>
+      body {
+        margin: 0;
+        background: #000;
+        color: #0f0;
+        font-family: monospace;
+        overflow: hidden;
+      }
+
+      /* Scrollbars grün */
+      ::-webkit-scrollbar {
+        width: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #000;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #0f0;
+      }
+
+      /* Matrix oben */
+      #matrix-console {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 40%;
+        overflow-y: auto;
+        white-space: pre;
+        padding: 10px;
+        background: #000;
+      }
+
+      /* Stats oben rechts */
+      #stats-widget {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        border: 1px solid #0f0;
+        padding: 8px;
+        background: rgba(0, 0, 0, 0.7);
+      }
+
+      /* Dashboard unten */
+      #dashboard {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 60%;
+        display: flex;
+        gap: 20px;
+        padding: 10px;
+        box-sizing: border-box;
+      }
+
+      .widget {
+        border: 1px solid #0f0;
+        padding: 10px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: #000;
+        color: #0f0;
+      }
+
+      .progress-bar {
+        width: 100%;
+        background: #003300;
+        border: 1px solid #0f0;
+        height: 25px;
+        margin: 5px 0;
+      }
+
+      .progress-fill {
+        height: 100%;
+        width: 0%;
+        background: #0f0;
+        transition: width 0.2s linear;
+      }
+
+      .alert {
+        color: #ff0;
+        font-weight: bold;
+      }
+      .firewall-status {
+        margin-top: 10px;
+        padding: 5px;
+        border: 1px solid #0f0;
+      }
+
+      #packet-stream,
+      #alerts,
+      #terminal-output {
+        flex: 1;
+        overflow-y: auto;
+        margin-top: 5px;
+      }
+
+      /* Terminal Input */
+      #terminal-input {
+        width: 100%;
+        border: none;
+        background: #000;
+        color: #0f0;
+        font-family: monospace;
+        font-size: 14px;
+        outline: none;
+        padding: 4px 0;
+        ime-mode: disabled; /* verhindert Unterstriche von Autokorrektur/IME */
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Matrix -->
+    <div id="matrix-console"></div>
+
+    <!-- Stats Widget -->
+    <div id="stats-widget">Time Elapsed: <span id="elapsed-time">0s</span></div>
+
+    <!-- Dashboard -->
+    <div id="dashboard">
+      <!-- IP & Progressbar -->
+      <div class="widget">
+        <div>Target IP: <span id="target-ip">0.0.0.0</span></div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div>Ping: <span id="ping-value">0</span> ms</div>
+        <div class="firewall-status">
+          Firewall: <span id="firewall">ONLINE</span>
+        </div>
+      </div>
+
+      <!-- Packet Stream -->
+      <div class="widget">
+        <div>Packet Stream:</div>
+        <div id="packet-stream"></div>
+      </div>
+
+      <!-- Alerts -->
+      <div class="widget">
+        <div>Alerts:</div>
+        <div id="alerts"></div>
+      </div>
+
+      <!-- iTerminal -->
+      <div class="widget">
+        <div>iTerminal:</div>
+        <div id="terminal-output"></div>
+        <input type="text" id="terminal-input" placeholder="Type command..." />
+      </div>
+    </div>
+
+    <script>
+      // Utils
+      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+      function randomLine(len = 120) {
+        let line = "";
+        for (let i = 0; i < len; i++) {
+          line += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return line;
+      }
+      function randomIP() {
+        return `${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`;
+      }
+      function randomPing() {
+        return Math.floor(Math.random() * 100);
+      }
+
+      const matrixConsole = document.getElementById("matrix-console");
+      const targetIP = document.getElementById("target-ip");
+      const progressFill = document.getElementById("progress-fill");
+      const pingValue = document.getElementById("ping-value");
+      const packetStream = document.getElementById("packet-stream");
+      const alertsDiv = document.getElementById("alerts");
+      const firewallEl = document.getElementById("firewall");
+      const terminalOutput = document.getElementById("terminal-output");
+      const terminalInput = document.getElementById("terminal-input");
+      const elapsedTime = document.getElementById("elapsed-time");
+
+      // Matrix effect
+      function addMatrixLine() {
+        matrixConsole.innerHTML += randomLine() + "\n";
+        matrixConsole.scrollTop = matrixConsole.scrollHeight;
+      }
+
+      // Timer
+      let startTime = Date.now();
+      function updateTimer() {
+        const seconds = Math.floor((Date.now() - startTime) / 1000);
+        elapsedTime.textContent = seconds + "s";
+      }
+
+      // Progress + Packets + Alerts + Firewall
+      let progress = 0;
+      function updateProgress() {
+        if (progress < 100) {
+          progress++;
+          progressFill.style.width = progress + "%";
+
+          // Packet
+          const key = Math.floor(Math.random() * 10000);
+          const data = Math.floor(Math.random() * 9999);
+          const packetEl = document.createElement("div");
+          packetEl.textContent = `Packet ID: ${progress} - KEY:${key} DATA:${data}`;
+          packetStream.appendChild(packetEl);
+          packetStream.scrollTop = packetStream.scrollHeight;
+
+          // Alerts
+          if (Math.random() < 0.05) {
+            const msg =
+              Math.random() < 0.5 ? "ACCESS GRANTED" : "INTRUSION DETECTED";
+            const alertEl = document.createElement("div");
+            alertEl.className = "alert";
+            alertEl.textContent = `*** ${msg} ***`;
+            alertsDiv.appendChild(alertEl);
+            alertsDiv.scrollTop = alertsDiv.scrollHeight;
+          }
+
+          // Firewall blink
+          if (Math.random() < 0.02) {
+            firewallEl.textContent = Math.random() < 0.5 ? "ONLINE" : "ALERT";
+            firewallEl.style.color =
+              firewallEl.textContent === "ONLINE" ? "#0f0" : "#ff0";
+          }
+        } else {
+          progress = 0;
+          packetStream.innerHTML = "";
+          targetIP.textContent = randomIP();
+          progressFill.style.width = "0%";
+        }
+        pingValue.textContent = randomPing();
+      }
+
+      // Terminal
+      // Terminal Utils
+      function addTerminalLine(text, delay = 50) {
+        return new Promise((resolve) => {
+          let i = 0;
+          const lineEl = document.createElement("div");
+          terminalOutput.appendChild(lineEl);
+          terminalOutput.scrollTop = terminalOutput.scrollHeight;
+          const interval = setInterval(() => {
+            lineEl.textContent += text[i];
+            i++;
+            terminalOutput.scrollTop = terminalOutput.scrollHeight;
+            if (i >= text.length) {
+              clearInterval(interval);
+              resolve();
+            }
+          }, delay);
+        });
+      }
+
+      // Fake Terminal Commands
+      async function executeCommand(cmd) {
+        cmd = cmd.trim();
+        if (!cmd) return;
+
+        // Zeige Eingabe
+        const inputLine = document.createElement("div");
+        inputLine.textContent = `> ${cmd}`;
+        terminalOutput.appendChild(inputLine);
+        terminalOutput.scrollTop = terminalOutput.scrollHeight;
+
+        // Fake Outputs
+        switch (cmd.toLowerCase()) {
+          case "ping":
+            terminalInput.value = "";
+            await addTerminalLine("Pinging target 148.243.233.43 ...");
+            await addTerminalLine("\nReply from 148.243.233.43: time=32ms");
+            await addTerminalLine("\nReply from 148.243.233.43: time=28ms");
+            await addTerminalLine("\nReply from 148.243.233.43: time=31ms");
+            break;
+
+          case "nmap":
+            terminalInput.value = "";
+            await addTerminalLine("Starting Nmap scan...");
+            await addTerminalLine("\nScanning ports 22, 80, 443 ...");
+            await addTerminalLine("\nOpen: 22, 80, 443");
+            break;
+
+          case "whoami":
+            terminalInput.value = "";
+            await addTerminalLine("root");
+            break;
+
+          case "traceroute":
+            terminalInput.value = "";
+            await addTerminalLine("Tracing route to 148.243.233.43 ...");
+            await addTerminalLine("\n1 192.168.0.1");
+            await addTerminalLine("\n2 10.0.0.1");
+            await addTerminalLine("\n3 148.243.233.43");
+            break;
+
+          case "scan":
+            terminalInput.value = "";
+            await addTerminalLine("Scanning for vulnerabilities...");
+            await new Promise((r) => setTimeout(r, 500));
+            await addTerminalLine("No vulnerabilities found.");
+            await new Promise((r) => setTimeout(r, 500));
+            await addTerminalLine("Scan Complete.");
+            break;
+
+          case "download":
+            terminalInput.value = "";
+            await addTerminalLine("Downloading file 'secret_data.txt'...");
+            await new Promise((r) => setTimeout(r, 700));
+            await addTerminalLine("Download Complete.");
+            break;
+
+          case "upload":
+            terminalInput.value = "";
+            await addTerminalLine("Uploading 'payload.bin'...");
+            await new Promise((r) => setTimeout(r, 700));
+            await addTerminalLine("Upload Complete.");
+            break;
+
+          default:
+            terminalInput.value = "";
+            await addTerminalLine(`Command "${cmd}" executed.`);
+        }
+        terminalOutput.scrollTop = terminalOutput.scrollHeight;
+      }
+
+      // Terminal Input
+      terminalInput.addEventListener("keydown", async (e) => {
+        if (e.key === "Enter") {
+          await executeCommand(terminalInput.value);
+          terminalInput.value = "";
+        }
+      });
+
+      // Main loops
+      setInterval(addMatrixLine, 50);
+      setInterval(updateProgress, 200);
+      setInterval(updateTimer, 1000);
+
+      // Init
+      targetIP.textContent = randomIP();
+    </script>
+  </body>
+</html>
